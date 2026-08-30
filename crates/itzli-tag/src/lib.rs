@@ -4,6 +4,8 @@
 //! Production uses Poseidon2 (Halo2). This crate ships with BLAKE2b-based
 //! Poseidon2 placeholder that is API-compatible and Halo2-swappable.
 //! See `docs/03-spec-tag-derivation.md`.
+//!
+//! SECURITY FIXES (audit 06): shared==0 check, checked_add, per-note key/nonce.
 
 use blake2::{Blake2b512, Digest};
 use chacha20poly1305::{
@@ -11,6 +13,7 @@ use chacha20poly1305::{
     ChaCha20Poly1305, Nonce,
 };
 use x25519_dalek::{PublicKey, StaticSecret};
+use zeroize::{Zeroize, ZeroizeOnDrop};
 
 /// 32-byte tag — key in `Mapping<tag, Vec<Log>>`
 pub type Tag = [u8; 32];
@@ -21,15 +24,29 @@ pub const TAG_WINDOW: usize = 16;
 pub const KDF_DOMAIN: &[u8] = b"ITZLI_TAG_KDF_v1";
 pub const ENC_DOMAIN: &[u8] = b"ITZLI_NOTE_ENC_v1";
 pub const POSEIDON_DOMAIN: &[u8] = b"ITZLI_POSEIDON2_TAG_v1";
+/// Deterministic nonce domain for per-note nonce derivation
+pub const NONCE_DOMAIN: &[u8] = b"ITZLI_NONCE_v1";
 
 // ---------------------------------------------------------------------------
-// ECDH
+// ECDH — hardened
 // ---------------------------------------------------------------------------
 
-/// Derive shared secret point x via X25519 (BabyJubJub in production).
-/// Returns 32-byte shared secret (raw DH output).
+/// Derive shared secret with contributory + low-order checks.
+/// Returns Err if `pk` is all-zero or shared is zero (small-subgroup / invalid).
+pub fn ecdh_shared_checked(sk: &StaticSecret, pk: &PublicKey) -> Result<[u8; 32], &'static str> {
+    if pk.as_bytes() == &[0u8; 32] {
+        return Err("itzli-tag: low-order pk (all zero)");
+    }
+    let shared = sk.diffie_hellman(pk).to_bytes();
+    if shared == [0u8; 32] {
+        return Err("itzli-tag: shared == 0 — invalid pk or contributory failure");
+    }
+    Ok(shared)
+}
+
+/// Legacy wrapper — panics on invalid pk (fail-secure). Prefer `ecdh_shared_checked`.
 pub fn ecdh_shared(sk: &StaticSecret, pk: &PublicKey) -> [u8; 32] {
-    sk.diffie_hellman(pk).to_bytes()
+    ecdh_shared_checked(sk, pk).expect("itzli-tag: invalid ECDH peer key")
 }
 
 /// KDF: k = BLAKE2b("ITZLI_TAG_KDF_v1" || shared || pk_r || pk_s)
@@ -65,17 +82,28 @@ pub fn derive_tag(k: &FieldBytes, counter: u64) -> Tag {
 }
 
 /// Derive window of tags for receiver scanning: [counter .. counter+WINDOW)
+/// Uses checked_add — returns error on u64 overflow instead of wrapping.
 pub fn derive_tag_window(k: &FieldBytes, start_counter: u64) -> Vec<(u64, Tag)> {
     (0..TAG_WINDOW as u64)
         .map(|i| {
-            let c = start_counter + i;
+            let c = start_counter.checked_add(i).expect("itzli-tag: counter overflow in window");
             (c, derive_tag(k, c))
         })
         .collect()
 }
 
+/// Checked variant that returns Result instead of panicking.
+pub fn try_derive_tag_window(k: &FieldBytes, start_counter: u64) -> Result<Vec<(u64, Tag)>, &'static str> {
+    let mut out = Vec::with_capacity(TAG_WINDOW);
+    for i in 0..TAG_WINDOW as u64 {
+        let c = start_counter.checked_add(i).ok_or("counter overflow")?;
+        out.push((c, derive_tag(k, c)));
+    }
+    Ok(out)
+}
+
 // ---------------------------------------------------------------------------
-// Note encryption (ChaCha20Poly1305)
+// Note encryption (ChaCha20Poly1305) — per-note key/nonce (fix nonce reuse)
 // ---------------------------------------------------------------------------
 
 fn enc_key(k: &FieldBytes) -> [u8; 32] {
@@ -88,7 +116,61 @@ fn enc_key(k: &FieldBytes) -> [u8; 32] {
     key
 }
 
-/// Encrypt note plaintext with key derived from k. Returns (nonce, ciphertext).
+/// Per-note key: KDF(k, counter) — different key per note, mitigates nonce reuse impact.
+fn enc_key_for_counter(k: &FieldBytes, counter: u64) -> [u8; 32] {
+    let mut hasher = Blake2b512::new();
+    hasher.update(ENC_DOMAIN);
+    hasher.update(k);
+    hasher.update(counter.to_le_bytes());
+    let out = hasher.finalize();
+    let mut key = [0u8; 32];
+    key.copy_from_slice(&out[..32]);
+    key
+}
+
+/// Deterministic nonce derived from (k, counter) — caller no longer supplies raw nonce.
+/// `nonce = BLAKE2b("ITZLI_NONCE_v1" || k || counter)[0..12]`
+pub fn derive_nonce(k: &FieldBytes, counter: u64) -> [u8; 12] {
+    let mut hasher = Blake2b512::new();
+    hasher.update(NONCE_DOMAIN);
+    hasher.update(k);
+    hasher.update(counter.to_le_bytes());
+    let out = hasher.finalize();
+    let mut nonce = [0u8; 12];
+    nonce.copy_from_slice(&out[..12]);
+    nonce
+}
+
+/// Encrypt with per-note key+deterministic nonce (SECURE, preferred).
+/// Returns (nonce, ciphertext). Nonce is deterministic from (k, counter) so caller cannot reuse.
+pub fn encrypt_note_secure(k: &FieldBytes, plaintext: &[u8], counter: u64) -> ([u8; 12], Vec<u8>) {
+    let key = enc_key_for_counter(k, counter);
+    let nonce_bytes = derive_nonce(k, counter);
+    let cipher = ChaCha20Poly1305::new_from_slice(&key).expect("32b key");
+    let nonce = Nonce::from_slice(&nonce_bytes);
+    let ct = cipher.encrypt(nonce, plaintext).expect("encrypt");
+    // zeroize key material on stack (best-effort)
+    let mut key_zero = key;
+    key_zero.zeroize();
+    (nonce_bytes, ct)
+}
+
+/// Decrypt with per-note key (SECURE). Counter must match encryption counter.
+pub fn decrypt_note_secure(k: &FieldBytes, ciphertext: &[u8], counter: u64, nonce_bytes: [u8; 12]) -> Option<Vec<u8>> {
+    // Verify nonce matches derivation (binds counter to ciphertext)
+    let expected = derive_nonce(k, counter);
+    if expected != nonce_bytes {
+        return None;
+    }
+    let key = enc_key_for_counter(k, counter);
+    let cipher = ChaCha20Poly1305::new_from_slice(&key).ok()?;
+    let nonce = Nonce::from_slice(&nonce_bytes);
+    let pt = cipher.decrypt(nonce, ciphertext).ok()?;
+    Some(pt)
+}
+
+/// Legacy encrypt — caller supplies nonce. WARNING: caller must never reuse (k, nonce).
+/// Kept for backward compat; new code should use `encrypt_note_secure`.
 pub fn encrypt_note(k: &FieldBytes, plaintext: &[u8], nonce_bytes: [u8; 12]) -> Vec<u8> {
     let key = enc_key(k);
     let cipher = ChaCha20Poly1305::new_from_slice(&key).expect("32b key");
@@ -96,7 +178,7 @@ pub fn encrypt_note(k: &FieldBytes, plaintext: &[u8], nonce_bytes: [u8; 12]) -> 
     cipher.encrypt(nonce, plaintext).expect("encrypt")
 }
 
-/// Decrypt — returns None on failure (wrong k / not our note)
+/// Legacy decrypt — returns None on failure (wrong k / not our note)
 pub fn decrypt_note(k: &FieldBytes, ciphertext: &[u8], nonce_bytes: [u8; 12]) -> Option<Vec<u8>> {
     let key = enc_key(k);
     let cipher = ChaCha20Poly1305::new_from_slice(&key).ok()?;
@@ -114,6 +196,7 @@ pub fn try_note_decryption(k: &FieldBytes, ciphertext: &[u8], nonce_bytes: [u8; 
 // ---------------------------------------------------------------------------
 
 /// Simulate sender -> chain -> receiver flow for tests/bench
+#[derive(ZeroizeOnDrop)]
 pub struct TaggingPair {
     pub sk_s: StaticSecret,
     pub pk_s: PublicKey,
@@ -130,8 +213,14 @@ impl TaggingPair {
         let mut sk_r_bytes = [0u8; 32];
         rng.fill_bytes(&mut sk_s_bytes);
         rng.fill_bytes(&mut sk_r_bytes);
+        // Avoid weak zero key (extremely unlikely but check)
+        assert_ne!(sk_s_bytes, [0u8; 32], "weak sk_s");
+        assert_ne!(sk_r_bytes, [0u8; 32], "weak sk_r");
         let sk_s = StaticSecret::from(sk_s_bytes);
         let sk_r = StaticSecret::from(sk_r_bytes);
+        // zeroize raw bytes
+        sk_s_bytes.zeroize();
+        sk_r_bytes.zeroize();
         let pk_s = PublicKey::from(&sk_s);
         let pk_r = PublicKey::from(&sk_r);
         let shared = ecdh_shared(&sk_s, &pk_r);
@@ -159,6 +248,13 @@ mod tests {
     }
 
     #[test]
+    fn ecdh_rejects_zero_pk() {
+        let sk = StaticSecret::from([1u8; 32]);
+        let zero_pk = PublicKey::from([0u8; 32]);
+        assert!(ecdh_shared_checked(&sk, &zero_pk).is_err());
+    }
+
+    #[test]
     fn tag_deterministic() {
         let pair = TaggingPair::new_random();
         let t0a = derive_tag(&pair.k, 0);
@@ -178,7 +274,13 @@ mod tests {
     }
 
     #[test]
-    fn encrypt_decrypt_roundtrip() {
+    fn window_overflow_checked() {
+        let pair = TaggingPair::new_random();
+        assert!(try_derive_tag_window(&pair.k, u64::MAX).is_err());
+    }
+
+    #[test]
+    fn encrypt_decrypt_roundtrip_legacy() {
         let pair = TaggingPair::new_random();
         let pt = b"AZERO shielded note value=1000000 rho=...";
         let nonce = [42u8; 12];
@@ -192,17 +294,43 @@ mod tests {
     }
 
     #[test]
+    fn encrypt_decrypt_secure_per_note() {
+        let pair = TaggingPair::new_random();
+        let pt = b"AZERO shielded note per-note key";
+        let counter = 7u64;
+        let (nonce, ct) = encrypt_note_secure(&pair.k, pt, counter);
+        // decrypt with correct counter
+        let dec = decrypt_note_secure(&pair.k, &ct, counter, nonce).unwrap();
+        assert_eq!(dec, pt);
+        // wrong counter fails (key + nonce mismatch)
+        assert!(decrypt_note_secure(&pair.k, &ct, counter + 1, nonce).is_none());
+        // different counter yields different key/nonce, no reuse
+        let (nonce2, ct2) = encrypt_note_secure(&pair.k, pt, counter + 1);
+        assert_ne!(nonce, nonce2);
+        assert_ne!(ct, ct2);
+    }
+
+    #[test]
+    fn nonce_deterministic() {
+        let pair = TaggingPair::new_random();
+        let n1 = derive_nonce(&pair.k, 42);
+        let n2 = derive_nonce(&pair.k, 42);
+        assert_eq!(n1, n2);
+        let n3 = derive_nonce(&pair.k, 43);
+        assert_ne!(n1, n3);
+    }
+
+    #[test]
     fn e2e_tag_then_decrypt_one_hit() {
         // Sender creates note with counter 7
         let pair = TaggingPair::new_random();
         let counter = 7u64;
         let tag = derive_tag(&pair.k, counter);
         let pt = b"my shielded AZERO note";
-        let nonce = [7u8; 12];
-        let ct = encrypt_note(&pair.k, pt, nonce);
+        let (nonce, ct) = encrypt_note_secure(&pair.k, pt, counter);
 
         // Chain stores (tag, ct)
-        let stored = (tag, ct.clone());
+        let stored = (tag, ct.clone(), nonce);
 
         // Receiver scans window 0..16 — finds tag at 7
         let k_recv = pair.receiver_k();
@@ -211,7 +339,7 @@ mod tests {
         assert_eq!(found.0, counter);
 
         // Trial-decrypt 1 note, not N
-        let dec = try_note_decryption(&k_recv, &stored.1, nonce).unwrap();
+        let dec = decrypt_note_secure(&k_recv, &stored.1, counter, stored.2).unwrap();
         assert_eq!(dec, pt);
     }
 }
