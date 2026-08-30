@@ -6,6 +6,8 @@
 //!
 //! SECURITY FIXES (audit 06): caps, duplicate, overflow, pagination, spam deposit.
 
+#![deny(clippy::unwrap_used, clippy::expect_used)]
+
 use std::collections::{BTreeMap, HashMap};
 use itzli_tag::Tag;
 
@@ -132,10 +134,8 @@ impl Itzli {
         Ok(())
     }
 
-    /// Legacy helper that panics on error (for tests that expect Ok). Prefer `try_emit`.
-    #[allow(clippy::expect_used)]
-    pub fn emit_tagging_log_or_panic(&mut self, log: NoteLog) {
-        self.emit_tagging_log(log).expect("emit_tagging_log failed")
+    pub fn try_emit(&mut self, log: NoteLog) -> Result<(), ItzliError> {
+        self.emit_tagging_log(log)
     }
 
     /// Receiver query: O(1) trie lookup vs O(n) scan
@@ -226,6 +226,7 @@ impl Itzli {
 // }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     use itzli_tag::{derive_tag, TaggingPair, encrypt_note};

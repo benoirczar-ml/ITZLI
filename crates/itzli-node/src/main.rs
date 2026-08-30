@@ -98,7 +98,7 @@ async fn emit(State(s): State<AppState>, Json(req): Json<EmitReq>) -> (StatusCod
 // tiny hex helper without extra dep
 mod hex {
     pub fn decode(s: &str) -> Result<Vec<u8>, String> {
-        if s.len()%2!=0 { return Err("odd".into()); }
+        if !s.len().is_multiple_of(2) { return Err("odd".into()); }
         let mut out=Vec::with_capacity(s.len()/2);
         for i in (0..s.len()).step_by(2) {
             let b=u8::from_str_radix(&s[i..i+2],16).map_err(|e| e.to_string())?;

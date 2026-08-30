@@ -146,8 +146,8 @@ fn adversary_window_fingerprint_query_privacy() {
     // Mitigation: always query 16, even if only 1 needed — this test ensures window is constant time
     let pair = TaggingPair::new_random();
     let k = pair.k;
-    let w0 = derive_tag_window(&k, 0);
-    let w1 = derive_tag_window(&k, 16);
+    let w0 = derive_tag_window(&k, 0).expect("window");
+    let w1 = derive_tag_window(&k, 16).expect("window");
     assert_eq!(w0.len(), 16);
     assert_eq!(w1.len(), 16);
     // Tags across windows must not overlap

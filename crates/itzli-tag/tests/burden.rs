@@ -9,7 +9,7 @@ fn free_cpu_tag_derivation_burden() {
     // If window were unbounded, attacker could make receiver derive 1M tags for free -> CPU exhaustion.
     let k = [42u8; 32];
     let start = std::time::Instant::now();
-    let window = derive_tag_window(&k, 0);
+    let window = derive_tag_window(&k, 0).expect("window");
     let elapsed = start.elapsed();
     assert_eq!(window.len(), 16, "window must be capped at 16, not unbounded");
     assert!(elapsed.as_millis() < 10, "16 tags must be <10ms, else CPU burden");

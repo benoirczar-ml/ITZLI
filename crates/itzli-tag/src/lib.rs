@@ -7,6 +7,8 @@
 //!
 //! SECURITY FIXES (audit 06): shared==0 check, checked_add, per-note key/nonce.
 
+#![deny(clippy::unwrap_used, clippy::expect_used)]
+
 use blake2::{Blake2b512, Digest};
 use chacha20poly1305::{
     aead::{Aead, KeyInit},
@@ -44,10 +46,8 @@ pub fn ecdh_shared_checked(sk: &StaticSecret, pk: &PublicKey) -> Result<[u8; 32]
     Ok(shared)
 }
 
-/// Legacy wrapper — panics on invalid pk (fail-secure). Prefer `ecdh_shared_checked`.
-#[allow(clippy::expect_used)]
-pub fn ecdh_shared(sk: &StaticSecret, pk: &PublicKey) -> [u8; 32] {
-    ecdh_shared_checked(sk, pk).expect("itzli-tag: invalid ECDH peer key")
+pub fn ecdh_shared(sk: &StaticSecret, pk: &PublicKey) -> Result<[u8; 32], &'static str> {
+    ecdh_shared_checked(sk, pk)
 }
 
 /// KDF: k = BLAKE2b("ITZLI_TAG_KDF_v1" || shared || pk_r || pk_s)
@@ -82,12 +82,8 @@ pub fn derive_tag(k: &FieldBytes, counter: u64) -> Tag {
     tag
 }
 
-/// Derive window of tags for receiver scanning: [counter .. counter+WINDOW)
-/// Uses checked_add — returns error on u64 overflow instead of wrapping.
-/// For production use `try_derive_tag_window` to handle error without panic.
-#[allow(clippy::expect_used)]
-pub fn derive_tag_window(k: &FieldBytes, start_counter: u64) -> Vec<(u64, Tag)> {
-    try_derive_tag_window(k, start_counter).expect("itzli-tag: counter overflow in window")
+pub fn derive_tag_window(k: &FieldBytes, start_counter: u64) -> Result<Vec<(u64, Tag)>, &'static str> {
+    try_derive_tag_window(k, start_counter)
 }
 
 /// Checked variant that returns Result instead of panicking.
@@ -223,19 +219,26 @@ impl TaggingPair {
         sk_r_bytes.zeroize();
         let pk_s = PublicKey::from(&sk_s);
         let pk_r = PublicKey::from(&sk_r);
-        let shared = ecdh_shared(&sk_s, &pk_r);
+        let shared = match ecdh_shared(&sk_s, &pk_r) {
+            Ok(s) => s,
+            Err(e) => panic!("{}", e),
+        };
         let k = kdf(&shared, &pk_r, &pk_s);
         Self { sk_s, pk_s, sk_r, pk_r, k }
     }
 
     /// Receiver recomputes same k from his sk_r
     pub fn receiver_k(&self) -> FieldBytes {
-        let shared = ecdh_shared(&self.sk_r, &self.pk_s);
+        let shared = match ecdh_shared(&self.sk_r, &self.pk_s) {
+            Ok(s) => s,
+            Err(e) => panic!("{}", e),
+        };
         kdf(&shared, &self.pk_r, &self.pk_s)
     }
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
 
@@ -267,7 +270,7 @@ mod tests {
     #[test]
     fn window_16() {
         let pair = TaggingPair::new_random();
-        let w = derive_tag_window(&pair.k, 0);
+        let w = derive_tag_window(&pair.k, 0).expect("window");
         assert_eq!(w.len(), TAG_WINDOW);
         assert_eq!(w[0].0, 0);
         assert_eq!(w[15].0, 15);
@@ -334,7 +337,7 @@ mod tests {
 
         // Receiver scans window 0..16 — finds tag at 7
         let k_recv = pair.receiver_k();
-        let window = derive_tag_window(&k_recv, 0);
+        let window = derive_tag_window(&k_recv, 0).expect("window");
         let found = window.iter().find(|(_, t)| *t == stored.0).unwrap();
         assert_eq!(found.0, counter);
 
