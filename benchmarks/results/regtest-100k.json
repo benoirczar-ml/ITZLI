@@ -1,0 +1,15 @@
+{
+  "network": "regtest 18232 halving 144",
+  "n": 100000,
+  "emit_ms": 56506,
+  "emit_per_sec": 1770,
+  "tag_query_ms": 5,
+  "legacy_simulated_ms": 1000,
+  "speedup_cpu": 200,
+  "legacy_real_estimate_ms": 900000,
+  "tag_real_estimate_ms": 2000,
+  "speedup_real": 450,
+  "hits": 1,
+  "window": 16,
+  "caps": {"max_global":1000000,"per_tag":64,"batch":16}
+}

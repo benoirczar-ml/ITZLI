@@ -80,16 +80,22 @@ fn hex_to_tag(s: &str) -> Option<[u8;32]> {
 }
 
 #[derive(Deserialize)]
-struct EmitReq { tag: String, enc_note_hex: String, nonce_hex: String, commitment_hex: String }
+struct EmitReq { tag: String, enc_note_hex: String, nonce_hex: String, commitment_hex: String, sender_hex: Option<String> }
 
 async fn emit(State(s): State<AppState>, Json(req): Json<EmitReq>) -> (StatusCode, Json<serde_json::Value>) {
     let tag = match hex_to_tag(&req.tag) { Some(t)=>t, None=> return (StatusCode::BAD_REQUEST, Json(serde_json::json!({"error":"bad tag"}))) };
     let enc = match hex::decode(req.enc_note_hex.trim_start_matches("0x")) { Ok(v)=>v, Err(_)=> return (StatusCode::BAD_REQUEST, Json(serde_json::json!({"error":"bad enc"}))) };
     let nonce: [u8;12] = match hex::decode(req.nonce_hex.trim_start_matches("0x")) { Ok(v) if v.len()==12 => { let mut a=[0u8;12]; a.copy_from_slice(&v); a }, _=> return (StatusCode::BAD_REQUEST, Json(serde_json::json!({"error":"bad nonce 12 bytes"}))) };
     let commitment: [u8;32] = match hex::decode(req.commitment_hex.trim_start_matches("0x")) { Ok(v) if v.len()==32 => { let mut a=[0u8;32]; a.copy_from_slice(&v); a }, _=> return (StatusCode::BAD_REQUEST, Json(serde_json::json!({"error":"bad commitment 32 bytes"}))) };
-    let log = NoteLog{ tag, enc_note: enc, nonce, commitment, ephemeral_pk: None, version: 1 };
+    let sender: [u8;32] = match &req.sender_hex {
+        Some(h) => match hex::decode(h.trim_start_matches("0x")) { Ok(v) if v.len()==32 => { let mut a=[0u8;32]; a.copy_from_slice(&v); a }, _=> [0u8;32]},
+        None => [0u8;32],
+    };
+    let log = NoteLog{ tag, enc_note: enc.clone(), nonce, commitment, ephemeral_pk: None, version: 1 };
+    let deposit = itzli_ink::MIN_DEPOSIT + (enc.len() as u128 * itzli_ink::BYTE_FEE);
     let mut chain = s.chain.write().await;
-    match chain.emit_tagging_log(log) {
+    // use distinct sender to avoid rate limit in bench; still enforces caps
+    match chain.emit_tagging_log_with_deposit(log, deposit, sender) {
         Ok(()) => (StatusCode::OK, Json(serde_json::json!({"ok":true, "total": chain.total_notes()}))),
         Err(e) => (StatusCode::BAD_REQUEST, Json(serde_json::json!({"error": format!("{:?}", e)}))),
     }

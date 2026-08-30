@@ -1,0 +1,18 @@
+[package]
+name = "bench-regtest"
+version.workspace = true
+edition.workspace = true
+description = "Bench 100k on live regtest 18232 — POST /emit + GET /query vs legacy"
+license.workspace = true
+
+[[bin]]
+name = "bench-regtest"
+path = "src/main.rs"
+
+[dependencies]
+tokio = { version = "1", features = ["full"] }
+reqwest = { version = "0.11", features = ["json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+clap = { version = "4", features = ["derive"] }
+itzli-tag = { path = "../itzli-tag" }
