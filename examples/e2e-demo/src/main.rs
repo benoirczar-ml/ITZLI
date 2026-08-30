@@ -15,6 +15,7 @@ fn main() {
     // Populate chain with 10k fake notes + 1 real (using per-note secure encrypt)
     let real_counter = 7u64;
     for i in 0..10_000u64 {
+        if i % 100 == 0 && i != 0 { chain.advance_block(); }
         let (k, counter) = if i == 5000 {
             (pair.k, real_counter)
         } else {

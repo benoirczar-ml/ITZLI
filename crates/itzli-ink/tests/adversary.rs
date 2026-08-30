@@ -89,10 +89,10 @@ fn adversary_pagination_bypass() {
 fn adversary_total_notes_overflow_wrap() {
     // Attacker tries to wrap u64 total_notes to hide supply
     let mut chain = Itzli::new();
-    // Manually set near max via reflection? We test checked_add logic by filling then checking overflow path
-    // Instead, test that emit after MAX would be Err if we could set it — here we just ensure add is checked
-    // Fill 1000, ensure total is 1000 not wrapped
-    for i in 0..1000 { chain.emit_tagging_log(NoteLog{ tag: [i as u8;32], enc_note: vec![0u8;32], nonce:[0;12], commitment: commitment_for(10000+i), ephemeral_pk: None}).unwrap(); }
+    for i in 0..1000 {
+        if i % 100 == 0 && i != 0 { chain.advance_block(); }
+        chain.emit_tagging_log(NoteLog{ tag: [i as u8;32], enc_note: vec![0u8;32], nonce:[0;12], commitment: commitment_for(10000+i), ephemeral_pk: None}).unwrap();
+    }
     assert_eq!(chain.total_notes(), 1000);
 }
 

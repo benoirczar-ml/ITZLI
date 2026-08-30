@@ -6,12 +6,17 @@
 //!
 //! SECURITY FIXES (audit 06): caps, duplicate, overflow, pagination, spam deposit.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use itzli_tag::Tag;
 
 pub const MAX_NOTE_SIZE: usize = 2048;
 pub const MAX_PER_TAG: usize = 64;
 pub const MAX_BATCH_TAGS: usize = 16;
+/// Deposit model — every emit must pay, nothing is free (anti-burden)
+pub const MIN_DEPOSIT: u128 = 1_000_000_000_000; // 1 AZERO (12 decimals, example)
+pub const BYTE_FEE: u128 = 1_000_000; // 0.000001 AZERO per byte (~1e6 planck)
+pub const MAX_GLOBAL_NOTES: usize = 1_000_000; // global trie cap ~ 2GB
+pub const MAX_EMITS_PER_SENDER_PER_BLOCK: usize = 100; // rate limit per sender
 
 #[derive(Debug, Clone, PartialEq, Eq, scale::Encode, scale::Decode, scale_info::TypeInfo)]
 pub struct NoteLog {
@@ -28,14 +33,18 @@ pub struct NoteLog {
 }
 
 /// Mock of ink! `Mapping<Tag, Vec<NoteLog>>` — same API as on-chain
+/// Uses BTreeMap for deterministic iteration (prevents few-% node divergence from HashMap SipHash randomization)
 #[derive(Debug, Default)]
 pub struct Itzli {
-    /// tag -> logs sharing that tag (usually 1, collisions ~ 2^-128)
-    tag_index: HashMap<Tag, Vec<NoteLog>>,
-    /// commitment -> existence (for nullifier check, delegated to Common pallet in prod)
-    commitments: HashMap<[u8; 32], bool>,
+    /// tag -> logs sharing that tag (usually 1, collisions ~ 2^-128) — BTreeMap deterministic
+    tag_index: BTreeMap<Tag, Vec<NoteLog>>,
+    /// commitment -> existence (for nullifier check, delegated to Common pallet in prod) — BTreeMap deterministic
+    commitments: BTreeMap<[u8; 32], bool>,
     /// total notes stored
     total_notes: u64,
+    /// rate limit: sender -> count in current mock block
+    per_sender_in_block: HashMap<[u8; 32], usize>,
+    current_block: u64,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -46,6 +55,9 @@ pub enum ItzliError {
     PerTagCapExceeded,
     Overflow,
     BatchTooLarge,
+    InsufficientDeposit,
+    GlobalCapExceeded,
+    RateLimited,
 }
 
 impl Itzli {
@@ -53,22 +65,58 @@ impl Itzli {
         Self::default()
     }
 
+    /// Advance mock block (for rate-limit tests). In production this is `env.block_number()`.
+    pub fn advance_block(&mut self) {
+        self.current_block += 1;
+        self.per_sender_in_block.clear();
+    }
+
+    fn required_deposit(log: &NoteLog) -> u128 {
+        MIN_DEPOSIT + (log.enc_note.len() as u128 * BYTE_FEE)
+    }
+
     /// Sender calls this — stores log indexed by tag
     /// On-chain: `#[ink(message, payable)] pub fn emit_tagging_log(&mut self, log: NoteLog) -> Result<(), ItzliError>`
     /// Payable / deposit is enforced by pallet in production; mock enforces caps synchronously.
     pub fn emit_tagging_log(&mut self, log: NoteLog) -> Result<(), ItzliError> {
+        // For backward compat: sender [0;32] with full deposit assumed
+        let dep = Self::required_deposit(&log);
+        self.emit_tagging_log_with_deposit(log, dep, [0u8; 32])
+    }
+
+    /// Explicit deposit+sender version — nothing is free. Every byte costs.
+    pub fn emit_tagging_log_with_deposit(
+        &mut self,
+        log: NoteLog,
+        deposit: u128,
+        sender: [u8; 32],
+    ) -> Result<(), ItzliError> {
+        // --- deposit (anti-free) ---
+        let required = Self::required_deposit(&log);
+        if deposit < required {
+            return Err(ItzliError::InsufficientDeposit);
+        }
         // --- size limits (DoS) ---
         if log.enc_note.len() > MAX_NOTE_SIZE {
             return Err(ItzliError::NoteTooLarge);
         }
         if log.enc_note.len() < 16 {
-            // ChaCha Poly tag is 16 bytes, smaller cannot be valid ciphertext
             return Err(ItzliError::NoteTooSmall);
+        }
+        // --- global cap (trie bloat) ---
+        if self.total_notes as usize >= MAX_GLOBAL_NOTES {
+            return Err(ItzliError::GlobalCapExceeded);
         }
         // --- duplicate commitment (replay) ---
         if self.commitments.contains_key(&log.commitment) {
             return Err(ItzliError::DuplicateCommitment);
         }
+        // --- rate limit per sender per block ---
+        let count = self.per_sender_in_block.entry(sender).or_insert(0);
+        if *count >= MAX_EMITS_PER_SENDER_PER_BLOCK {
+            return Err(ItzliError::RateLimited);
+        }
+        *count += 1;
         // --- per-tag cap (flood) ---
         let vec = self.tag_index.entry(log.tag).or_default();
         if vec.len() >= MAX_PER_TAG {
@@ -185,7 +233,9 @@ mod tests {
         let pair = TaggingPair::new_random();
 
         // Sender emits 1000 notes, only 1 belongs to receiver (counter 42)
+        // Use distinct senders / advance block to avoid rate limit (100 per sender per block)
         for i in 0..1000u64 {
+            if i % 100 == 0 && i != 0 { contract.advance_block(); }
             let k_fake = if i == 42 { pair.k } else { [(i % 251) as u8; 32] };
             let tag = derive_tag(&k_fake, i % 16);
             let log = NoteLog {
