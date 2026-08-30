@@ -27,12 +27,12 @@ fn adversary_flood_per_tag_cap_disables_node() {
             enc_note: vec![0u8; 32],
             nonce: [i as u8; 12],
             commitment: commitment_for(i as u64),
-            ephemeral_pk: None,
+            ephemeral_pk: None, version: 1,
         };
         assert!(chain.emit_tagging_log(log).is_ok());
     }
     // Next must be rejected — cap holds
-    let log = NoteLog { tag: victim_tag, enc_note: vec![0u8; 32], nonce: [99;12], commitment: commitment_for(9999), ephemeral_pk: None };
+    let log = NoteLog { tag: victim_tag, enc_note: vec![0u8; 32], nonce: [99;12], commitment: commitment_for(9999), ephemeral_pk: None, version: 1 };
     let res = chain.emit_tagging_log(log);
     assert!(res.is_err(), "per-tag cap must stop flood");
     // Victim query still O(1) capped
@@ -49,7 +49,7 @@ fn adversary_oversize_note_oom() {
         enc_note: vec![0u8; MAX_NOTE_SIZE + 1],
         nonce: [0;12],
         commitment: [1;32],
-        ephemeral_pk: None,
+        ephemeral_pk: None, version: 1,
     };
     assert!(chain.emit_tagging_log(log).is_err(), "oversize must be rejected");
 }
@@ -58,7 +58,7 @@ fn adversary_oversize_note_oom() {
 fn adversary_duplicate_commitment_mint() {
     // Attacker replays same commitment to mint double (same note counted twice)
     let mut chain = Itzli::new();
-    let log = NoteLog { tag: [1u8;32], enc_note: vec![0u8;32], nonce: [0;12], commitment: [77;32], ephemeral_pk: None };
+    let log = NoteLog { tag: [1u8;32], enc_note: vec![0u8;32], nonce: [0;12], commitment: [77;32], ephemeral_pk: None, version: 1 };
     assert!(chain.emit_tagging_log(log.clone()).is_ok());
     assert!(chain.emit_tagging_log(log).is_err(), "duplicate commitment must be rejected — mint blocked");
     assert_eq!(chain.total_notes(), 1);
@@ -77,7 +77,7 @@ fn adversary_pagination_bypass() {
     // Attacker hopes get_logs_by_tag returns unbounded clone to OOM
     let mut chain = Itzli::new();
     let tag = [9u8;32];
-    for i in 0..10 { chain.emit_tagging_log(NoteLog{ tag, enc_note: vec![0u8;32], nonce:[i;12], commitment: commitment_for(i as u64), ephemeral_pk: None}).unwrap(); }
+    for i in 0..10 { chain.emit_tagging_log(NoteLog{ tag, enc_note: vec![0u8;32], nonce:[i;12], commitment: commitment_for(i as u64), ephemeral_pk: None, version: 1}).unwrap(); }
     // Paginated query caps even if attacker asks huge limit
     let hits = chain.get_logs_by_tag_paginated(tag, 0, 9999);
     assert!(hits.len() <= MAX_PER_TAG);
@@ -91,7 +91,7 @@ fn adversary_total_notes_overflow_wrap() {
     let mut chain = Itzli::new();
     for i in 0..1000 {
         if i % 100 == 0 && i != 0 { chain.advance_block(); }
-        chain.emit_tagging_log(NoteLog{ tag: [i as u8;32], enc_note: vec![0u8;32], nonce:[0;12], commitment: commitment_for(10000+i), ephemeral_pk: None}).unwrap();
+        chain.emit_tagging_log(NoteLog{ tag: [i as u8;32], enc_note: vec![0u8;32], nonce:[0;12], commitment: commitment_for(10000+i), ephemeral_pk: None, version: 1}).unwrap();
     }
     assert_eq!(chain.total_notes(), 1000);
 }
@@ -108,7 +108,7 @@ fn adversary_steal_by_guessing_k_must_fail() {
     let tag = derive_tag(&pair.k, counter);
     let (nonce, ct) = encrypt_note_secure(&pair.k, b"AZERO 500", counter);
     let mut chain = Itzli::new();
-    chain.emit_tagging_log(NoteLog{ tag, enc_note: ct.clone(), nonce, commitment: [10;32], ephemeral_pk: None}).unwrap();
+    chain.emit_tagging_log(NoteLog{ tag, enc_note: ct.clone(), nonce, commitment: [10;32], ephemeral_pk: None, version: 1}).unwrap();
     // Attacker queries same tag (if he guessed it) but decrypt fails
     let hits = chain.get_logs_by_tag(tag);
     assert_eq!(hits.len(), 1);
@@ -124,7 +124,7 @@ fn adversary_mint_without_deposit_fake_commitment() {
     // itzli-ink alone does NOT prevent mint — it relies on Common.
     let mut chain = Itzli::new();
     let fake_commitment = [255u8;32]; // attacker crafts without deposit
-    let log = NoteLog{ tag:[1u8;32], enc_note: vec![0u8;32], nonce:[0;12], commitment: fake_commitment, ephemeral_pk: None };
+    let log = NoteLog{ tag:[1u8;32], enc_note: vec![0u8;32], nonce:[0;12], commitment: fake_commitment, ephemeral_pk: None, version: 1 };
     // Mock accepts — HIGHLIGHT: production must add Halo2 proof check before emit
     assert!(chain.emit_tagging_log(log).is_ok(), "mock accepts fake commitment — prod must verify Poseidon");
 }
@@ -137,13 +137,13 @@ fn adversary_rebind_tag_to_different_ciphertext() {
     let tag = derive_tag(&pair.k, counter);
     let (nonce_real, ct_real) = encrypt_note_secure(&pair.k, b"real 100 AZERO", counter);
     let mut chain = Itzli::new();
-    chain.emit_tagging_log(NoteLog{ tag, enc_note: ct_real.clone(), nonce: nonce_real, commitment: [1;32], ephemeral_pk: None}).unwrap();
+    chain.emit_tagging_log(NoteLog{ tag, enc_note: ct_real.clone(), nonce: nonce_real, commitment: [1;32], ephemeral_pk: None, version: 1}).unwrap();
     // Attacker reuses same tag with fake ciphertext (needs to know tag, so must know k or sniff)
     // He doesn't know k, but if he learns tag via leak, he can spam
     let attacker_k = [99u8;32];
     let (nonce_fake, ct_fake) = encrypt_note_secure(&attacker_k, b"fake 1M AZERO", counter);
     // He cannot produce same tag without k, but let's simulate he learned tag
-    let fake_log = NoteLog{ tag, enc_note: ct_fake.clone(), nonce: nonce_fake, commitment: [2;32], ephemeral_pk: None };
+    let fake_log = NoteLog{ tag, enc_note: ct_fake.clone(), nonce: nonce_fake, commitment: [2;32], ephemeral_pk: None, version: 1 };
     // Our per-tag cap still allows second entry under same tag (until 64)
     assert!(chain.emit_tagging_log(fake_log).is_ok());
     let hits = chain.get_logs_by_tag(tag);
@@ -205,7 +205,7 @@ fn adversary_timing_pagination_leak() {
     // Pagination offset/limit timing could leak how many logs per tag
     let mut chain = Itzli::new();
     let tag = [55u8;32];
-    for i in 0..5 { chain.emit_tagging_log(NoteLog{ tag, enc_note: vec![0u8;32], nonce:[i;12], commitment: commitment_for(i as u64), ephemeral_pk: None}).unwrap(); }
+    for i in 0..5 { chain.emit_tagging_log(NoteLog{ tag, enc_note: vec![0u8;32], nonce:[i;12], commitment: commitment_for(i as u64), ephemeral_pk: None, version: 1}).unwrap(); }
     // Both queries complete quickly regardless of total
     let a = chain.get_logs_by_tag_paginated(tag, 0, 2);
     let b = chain.get_logs_by_tag_paginated(tag, 3, 10);

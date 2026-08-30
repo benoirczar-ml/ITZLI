@@ -14,14 +14,20 @@ pub enum Network {
     Mainnet,
 }
 
-impl Network {
-    pub fn from_str(s: &str) -> Self {
+impl std::str::FromStr for Network {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
-            "regtest" => Self::Regtest,
-            "configured_testnet" => Self::ConfiguredTestnet,
-            "mainnet" => Self::Mainnet,
-            _ => panic!("unknown network: {}", s),
+            "regtest" => Ok(Self::Regtest),
+            "configured_testnet" => Ok(Self::ConfiguredTestnet),
+            "mainnet" => Ok(Self::Mainnet),
+            _ => Err(format!("unknown network: {}", s)),
         }
+    }
+}
+impl Network {
+    pub fn from_str_legacy(s: &str) -> Self {
+        std::str::FromStr::from_str(s).expect("unknown network")
     }
     pub fn halving_interval(&self, cfg: &Config) -> u32 { cfg.network.halving_interval }
     pub fn port(&self) -> u16 {
@@ -89,7 +95,9 @@ impl Config {
     pub fn regtest() -> Self { Self::from_file(&Self::config_path("itzli-regtest.toml")) }
     pub fn testnet() -> Self { Self::from_file(&Self::config_path("itzli-testnet.toml")) }
     pub fn mainnet() -> Self { Self::from_file(&Self::config_path("itzli-mainnet.toml")) }
-    pub fn network_enum(&self) -> Network { Network::from_str(&self.network.name) }
+    pub fn network_enum(&self) -> Network {
+        std::str::FromStr::from_str(&self.network.name).expect("unknown network")
+    }
 }
 
 #[cfg(test)]

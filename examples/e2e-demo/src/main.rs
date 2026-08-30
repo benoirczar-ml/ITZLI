@@ -40,7 +40,7 @@ fn main() {
                 enc_note: enc,
                 nonce,
                 commitment,
-                ephemeral_pk: None,
+                ephemeral_pk: None, version: 1,
             })
             .expect("emit");
     }

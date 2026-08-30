@@ -1,4 +1,5 @@
-# ITZLI — Mainnet config (placeholder, same caps, different genesis/magic)
+# ITZLI — Mainnet config (PLACEHOLDER — DO NOT DEPLOY, TODO: real genesis)
+# WARNING: genesis_hash is 0x00, network not live. Real mainnet genesis to be set at launch.
 
 [network]
 name = "mainnet"

@@ -30,6 +30,8 @@ pub struct NoteLog {
     pub commitment: [u8; 32],
     /// sender ephemeral pk (optional, for audit / forward secrecy)
     pub ephemeral_pk: Option<[u8; 32]>,
+    /// version for migration (v1 = BLAKE2b placeholder, v2 = Poseidon2 Halo2)
+    pub version: u8,
 }
 
 /// Mock of ink! `Mapping<Tag, Vec<NoteLog>>` — same API as on-chain
@@ -131,6 +133,7 @@ impl Itzli {
     }
 
     /// Legacy helper that panics on error (for tests that expect Ok). Prefer `try_emit`.
+    #[allow(clippy::expect_used)]
     pub fn emit_tagging_log_or_panic(&mut self, log: NoteLog) {
         self.emit_tagging_log(log).expect("emit_tagging_log failed")
     }
@@ -247,7 +250,7 @@ mod tests {
                     c[0..8].copy_from_slice(&i.to_le_bytes());
                     c
                 },
-                ephemeral_pk: None,
+                ephemeral_pk: None, version: 1,
             };
             contract.emit_tagging_log(log).unwrap();
         }
@@ -274,7 +277,7 @@ mod tests {
                 enc_note: vec![1u8; 32],
                 nonce: [0; 12],
                 commitment: [9; 32],
-                ephemeral_pk: None,
+                ephemeral_pk: None, version: 1,
             })
             .unwrap();
 
@@ -289,7 +292,7 @@ mod tests {
     fn rejects_duplicate_commitment() {
         let mut c = Itzli::new();
         let tag = [1u8; 32];
-        let log = NoteLog { tag, enc_note: vec![0u8; 32], nonce: [0;12], commitment: [5;32], ephemeral_pk: None };
+        let log = NoteLog { tag, enc_note: vec![0u8; 32], nonce: [0;12], commitment: [5;32], ephemeral_pk: None, version: 1 };
         assert!(c.emit_tagging_log(log.clone()).is_ok());
         assert_eq!(c.emit_tagging_log(log).unwrap_err(), ItzliError::DuplicateCommitment);
     }
@@ -297,7 +300,7 @@ mod tests {
     #[test]
     fn rejects_oversize_note() {
         let mut c = Itzli::new();
-        let log = NoteLog { tag: [0;32], enc_note: vec![0u8; MAX_NOTE_SIZE+1], nonce: [0;12], commitment: [1;32], ephemeral_pk: None };
+        let log = NoteLog { tag: [0;32], enc_note: vec![0u8; MAX_NOTE_SIZE+1], nonce: [0;12], commitment: [1;32], ephemeral_pk: None, version: 1 };
         assert_eq!(c.emit_tagging_log(log).unwrap_err(), ItzliError::NoteTooLarge);
     }
 
@@ -308,10 +311,10 @@ mod tests {
         for i in 0..MAX_PER_TAG {
             let mut commitment = [0u8; 32];
             commitment[0..8].copy_from_slice(&(i as u64).to_le_bytes());
-            c.emit_tagging_log(NoteLog { tag, enc_note: vec![0u8; 32], nonce: [i as u8;12], commitment, ephemeral_pk: None }).unwrap();
+            c.emit_tagging_log(NoteLog { tag, enc_note: vec![0u8; 32], nonce: [i as u8;12], commitment, ephemeral_pk: None, version: 1 }).unwrap();
         }
         // next should fail
-        let log = NoteLog { tag, enc_note: vec![0u8; 32], nonce: [99;12], commitment: [255;32], ephemeral_pk: None };
+        let log = NoteLog { tag, enc_note: vec![0u8; 32], nonce: [99;12], commitment: [255;32], ephemeral_pk: None, version: 1 };
         assert_eq!(c.emit_tagging_log(log).unwrap_err(), ItzliError::PerTagCapExceeded);
     }
 
@@ -329,7 +332,7 @@ mod tests {
         for i in 0..10 {
             let mut commitment = [0u8; 32];
             commitment[0]=i;
-            c.emit_tagging_log(NoteLog { tag, enc_note: vec![0u8; 32], nonce: [i;12], commitment, ephemeral_pk: None }).unwrap();
+            c.emit_tagging_log(NoteLog { tag, enc_note: vec![0u8; 32], nonce: [i;12], commitment, ephemeral_pk: None, version: 1 }).unwrap();
         }
         assert_eq!(c.get_logs_by_tag_paginated(tag, 0, 5).len(), 5);
         assert_eq!(c.get_logs_by_tag_paginated(tag, 5, 5).len(), 5);

@@ -3,7 +3,8 @@
 /target-ink/
 debug/
 *.rs.bk
-Cargo.lock
+# Cargo.lock committed for reproducible builds (binary workspace) — do not ignore
+# Cargo.lock
 
 # ink! artifacts
 *.contract

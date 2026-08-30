@@ -13,5 +13,10 @@ rand.workspace = true
 sha2.workspace = true
 zeroize.workspace = true
 
+[features]
+default = ["blake2-poseidon"]
+blake2-poseidon = []
+poseidon2 = [] # future: real Poseidon2 Halo2 (swap BLAKE2b placeholder)
+
 [dev-dependencies]
 rand = "0.8"

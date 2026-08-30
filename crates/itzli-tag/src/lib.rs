@@ -45,6 +45,7 @@ pub fn ecdh_shared_checked(sk: &StaticSecret, pk: &PublicKey) -> Result<[u8; 32]
 }
 
 /// Legacy wrapper — panics on invalid pk (fail-secure). Prefer `ecdh_shared_checked`.
+#[allow(clippy::expect_used)]
 pub fn ecdh_shared(sk: &StaticSecret, pk: &PublicKey) -> [u8; 32] {
     ecdh_shared_checked(sk, pk).expect("itzli-tag: invalid ECDH peer key")
 }
@@ -83,13 +84,10 @@ pub fn derive_tag(k: &FieldBytes, counter: u64) -> Tag {
 
 /// Derive window of tags for receiver scanning: [counter .. counter+WINDOW)
 /// Uses checked_add — returns error on u64 overflow instead of wrapping.
+/// For production use `try_derive_tag_window` to handle error without panic.
+#[allow(clippy::expect_used)]
 pub fn derive_tag_window(k: &FieldBytes, start_counter: u64) -> Vec<(u64, Tag)> {
-    (0..TAG_WINDOW as u64)
-        .map(|i| {
-            let c = start_counter.checked_add(i).expect("itzli-tag: counter overflow in window");
-            (c, derive_tag(k, c))
-        })
-        .collect()
+    try_derive_tag_window(k, start_counter).expect("itzli-tag: counter overflow in window")
 }
 
 /// Checked variant that returns Result instead of panicking.
@@ -143,6 +141,7 @@ pub fn derive_nonce(k: &FieldBytes, counter: u64) -> [u8; 12] {
 
 /// Encrypt with per-note key+deterministic nonce (SECURE, preferred).
 /// Returns (nonce, ciphertext). Nonce is deterministic from (k, counter) so caller cannot reuse.
+#[allow(clippy::expect_used)]
 pub fn encrypt_note_secure(k: &FieldBytes, plaintext: &[u8], counter: u64) -> ([u8; 12], Vec<u8>) {
     let key = enc_key_for_counter(k, counter);
     let nonce_bytes = derive_nonce(k, counter);
@@ -171,6 +170,7 @@ pub fn decrypt_note_secure(k: &FieldBytes, ciphertext: &[u8], counter: u64, nonc
 
 /// Legacy encrypt — caller supplies nonce. WARNING: caller must never reuse (k, nonce).
 /// Kept for backward compat; new code should use `encrypt_note_secure`.
+#[allow(clippy::expect_used)]
 pub fn encrypt_note(k: &FieldBytes, plaintext: &[u8], nonce_bytes: [u8; 12]) -> Vec<u8> {
     let key = enc_key(k);
     let cipher = ChaCha20Poly1305::new_from_slice(&key).expect("32b key");
