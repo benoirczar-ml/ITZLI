@@ -7,7 +7,7 @@ use tower_http::cors::CorsLayer;
 #[derive(Parser, Debug)]
 #[command(name = "dashboard", about = "ITZLI Obsidian Mirror — dashboard (no text, just visuals)")]
 struct Args {
-    #[arg(long, default_value_t = 3000)]
+    #[arg(long, default_value_t = 3010)]
     port: u16,
     #[arg(long, default_value_t = false)]
     open: bool,
@@ -197,9 +197,20 @@ async fn main() {
     tracing_subscriber::fmt().with_env_filter(tracing_subscriber::EnvFilter::from_default_env()).init();
     let args = Args::parse();
     let app = Router::new().route("/", get(|| async { html() })).route("/api/metrics", get(metrics)).route("/health", get(health)).layer(CorsLayer::permissive());
-    let addr = SocketAddr::from(([127,0,0,1], args.port));
-    println!("ITZLI dashboard — http://{}  (cargo run -p dashboard -- --open)", addr);
+    // try requested port, if occupied try next 10 ports (3000 already used locally)
+    let mut port = args.port;
+    let mut listener = None;
+    for p in port..port+10 {
+        match tokio::net::TcpListener::bind(SocketAddr::from(([127,0,0,1], p))).await {
+            Ok(l) => { listener = Some(l); port = p; break; }
+            Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => continue,
+            Err(e) => panic!("bind {}: {}", p, e),
+        }
+    }
+    let listener = listener.unwrap_or_else(|| panic!("no free port from {}..{}", args.port, args.port+10));
+    let addr = SocketAddr::from(([127,0,0,1], port));
+    if port != args.port { println!("port {} in use, using {}", args.port, port); }
+    println!("ITZLI dashboard — http://{}  (cargo run -p dashboard -- --open --port {})", addr, port);
     if args.open { let _ = open::that(format!("http://{}", addr)); }
-    let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
     axum::serve(listener, app).await.unwrap();
 }
