@@ -89,7 +89,7 @@ cargo contract upload --suri //Alice --url wss://ws.test.azero.dev
 - [ ] Halo2 `tag_log` constraint audit (Frontier 1621 MerklePath integration)
 - [ ] Common PR + testnet benchmark (100k notes, PIR batch)
 
-**Contact:** Team ITZLI — applying as Aleph Zero Common core dev for shielded pool tagging. This repo is the PR.
+**Contact:** Team ITZLI — applying as Aleph Zero Common core dev for shielded pool tagging. This repo is the PR. — Jaroslaw Kata <katajaroslaw57@gmail.com> (also `itzli@alephzero.common` alias)
 
 ---
 

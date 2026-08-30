@@ -1,14 +1,13 @@
 [package]
 name = "itzli-ink-contract"
-version.workspace = true
-edition.workspace = true
+version = "0.1.0"
+edition = "2021"
+authors = ["ITZLI Team <itzli@alephzero.common>", "Jaroslaw Kata <katajaroslaw57@gmail.com>"]
 description = "ITZLI ink! contract — real WASM for aleph-node --dev 127.0.0.1:9944 (1:1 with wss://ws.test.azero.dev)"
-license.workspace = true
+license = "MIT"
 
 [lib]
-name = "itzli_ink_contract"
 path = "src/lib.rs"
-crate-type = ["rlib"]
 
 [dependencies]
 ink = { version = "5.1", default-features = false }

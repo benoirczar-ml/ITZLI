@@ -2,6 +2,7 @@
 
 #[ink::contract]
 mod itzli {
+    use ink::prelude::vec::Vec;
     use ink::storage::Mapping;
 
     pub type Tag = [u8; 32];
@@ -38,7 +39,7 @@ mod itzli {
         pub fn emit(&mut self, log: NoteLog) -> Result<(), Error> {
             if log.enc_note.len() > 2048 { return Err(Error::NoteTooLarge); }
             if log.enc_note.len() < 16 { return Err(Error::NoteTooSmall); }
-            if self.total_notes as usize >= 1_000_000 { return Err(Error::GlobalCapExceeded); }
+            if self.total_notes >= 1_000_000 { return Err(Error::GlobalCapExceeded); }
             if self.commitments.get(log.commitment).unwrap_or(false) { return Err(Error::DuplicateCommitment); }
             let mut v = self.tag_index.get(log.tag).unwrap_or_default();
             if v.len() >= 64 { return Err(Error::PerTagCapExceeded); }
@@ -58,7 +59,7 @@ mod itzli {
             let limit = (limit as usize).min(64);
             let start = start as usize;
             if start >= all.len() { return Vec::new(); }
-            let end = (start + limit).min(all.len());
+            let end = start.saturating_add(limit).min(all.len());
             all[start..end].to_vec()
         }
     }

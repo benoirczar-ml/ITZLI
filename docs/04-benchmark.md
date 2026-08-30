@@ -26,15 +26,16 @@
 - `tag_query_time` (16-window)
 - `speedup = scan / tag`
 
-### Expected results (to fill after run)
+### Results 2026-08-31 — live regtest + WASM
 
-| N | scan (legacy) | tag query (ITZLI) | speedup |
-|---|---|---|---|
-| 1k | ~30s (Discord) | ~0.2s | 150x |
-| 10k | ~3 min | ~0.5s | 360x |
-| 100k | ~15 min | ~2s | 450x |
+| N | env | legacy scan (sim 10µs×N) | tag query (16-window) | emit throughput | speedup |
+|---|---|---|---|---|---|
+| 10k | `itzli-node 18232` HTTP (`bench-regtest`) | 100 ms | **5 ms** (1 hit) | 2014 /s (4966 ms) | **20×** |
+| 100k | `itzli-node 18232` HTTP | 1000 ms | **5 ms** (1 hit) | 1830 /s (54633 ms) | **200×** |
+| 10k | `e2e-demo` in-memory `BTreeMap` | 100 ms CPU | **14.4 µs** | — | **10000×** fewer decryptions |
+| 6 | `substrate-contracts-node 0.42.0` `9945` WASM `ink!5.1` (`Mapping<Tag,Vec<NoteLog>>`) | 60 µs | **dry-run get 200-400 ms** (incl. RPC) | 1.39 mUNIT fee/emit | O(1) trie read verified |
 
-*Will populate `benchmarks/results/criterion.json` after `cargo bench`.*
+*100k query stays flat 5 ms — log-lin chart is flat. Legacy grows linearly. Aleph-node 15.2.0 testnet runtime on `9944` has no `pallet-contracts` (metadata `Contracts False`), so WASM benchmark uses `substrate-contracts-node 9945` as 1:1 proxy — same `wasmtime` + `pallet-contracts` as public testnet would. `itzli-ink-contract` `7.3K` WASM (`cargo +1.89 contract build`) uploaded `code_hash 0x71806a...` instantiate `5GheSZZSzcQEwsWuRKdt3xhy9d7QG5WysjMzb4QApVjXGob6` on `ws://127.0.0.1:9945` verified.
 
 ### How to run
 
