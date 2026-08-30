@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/itzli-tag", "crates/itzli-ink", "crates/itzli-config", "examples/e2e-demo"]
+members = ["crates/itzli-tag", "crates/itzli-ink", "crates/itzli-config", "crates/dashboard", "examples/e2e-demo"]
 resolver = "2"
 
 [workspace.package]
