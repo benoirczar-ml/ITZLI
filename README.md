@@ -1,5 +1,7 @@
 # ITZLI — Obsidian Mirror for Aleph Zero Common
 
+![Black Mirror — Privacy Onchain](docs/images/black-mirror.png)
+
 > **Private AZERO without the scan. 2s, not 2 minutes.**
 
 ITZLI (Nahuatl: *obsidian mirror*) is a **tagging layer for the Aleph Zero Common shielded pool** that solves the #1 privacy UX pain: **O(n) trial-decryption of every note.**
