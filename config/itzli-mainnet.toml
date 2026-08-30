@@ -1,0 +1,24 @@
+# ITZLI — Mainnet config (placeholder, same caps, different genesis/magic)
+
+[network]
+name = "mainnet"
+network_magic = "ITZLIMAINNET"
+genesis_hash = "0x0000000000000000000000000000000000000000000000000000000000000000"
+halving_interval = 1555554
+port = 9944
+rpc_port = 9944
+
+[chain]
+max_global_notes = 1_000_000
+max_per_tag = 64
+max_batch_tags = 16
+max_note_size = 2048
+max_emits_per_sender_per_block = 100
+min_deposit = 1_000_000_000_000
+byte_fee = 1_000_000
+
+[tagging]
+domain_kdf = "ITZLI_TAG_KDF_v1"
+domain_poseidon = "ITZLI_POSEIDON2_TAG_v1"
+domain_nonce = "ITZLI_NONCE_v1"
+window = 16

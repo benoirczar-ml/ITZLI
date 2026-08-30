@@ -1,0 +1,26 @@
+# ITZLI — Regtest config (local, halving 144 like priv-regtest)
+# Usage: cargo run -- --config config/itzli-regtest.toml  (127.0.0.1:18232)
+# Private testnet VPS later: same file, only initial_testnet_peers differs.
+
+[network]
+name = "regtest"
+network_magic = "ITZLIREGTEST"
+genesis_hash = "0x000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f"
+halving_interval = 144
+port = 18232
+rpc_port = 18232
+
+[chain]
+max_global_notes = 1_000_000
+max_per_tag = 64
+max_batch_tags = 16
+max_note_size = 2048
+max_emits_per_sender_per_block = 100
+min_deposit = 1_000_000_000_000 # 1 AZERO
+byte_fee = 1_000_000
+
+[tagging]
+domain_kdf = "ITZLI_TAG_KDF_v1"
+domain_poseidon = "ITZLI_POSEIDON2_TAG_v1"
+domain_nonce = "ITZLI_NONCE_v1"
+window = 16

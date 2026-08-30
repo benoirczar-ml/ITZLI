@@ -335,4 +335,23 @@ mod tests {
         assert_eq!(c.get_logs_by_tag_paginated(tag, 5, 5).len(), 5);
         assert_eq!(c.get_logs_by_tag_paginated(tag, 10, 5).len(), 0);
     }
+
+    #[test]
+    fn config_caps_match_toml_no_merge_loss() {
+        // Critical: hardcoded caps must equal both regtest and testnet toml, otherwise merge loses 1M cap
+        let reg = itzli_config::Config::regtest();
+        let test = itzli_config::Config::testnet();
+        assert_eq!(MAX_GLOBAL_NOTES, reg.chain.max_global_notes, "regtest cap must match code");
+        assert_eq!(MAX_GLOBAL_NOTES, test.chain.max_global_notes, "testnet cap must match code — 1M cap not lost on merge");
+        assert_eq!(MAX_PER_TAG, reg.chain.max_per_tag);
+        assert_eq!(MAX_PER_TAG, test.chain.max_per_tag);
+        assert_eq!(MAX_BATCH_TAGS, reg.chain.max_batch_tags);
+        assert_eq!(MAX_NOTE_SIZE, reg.chain.max_note_size);
+        assert_eq!(MAX_NOTE_SIZE, test.chain.max_note_size);
+        // halving differs, not caps
+        assert_ne!(reg.network.halving_interval, test.network.halving_interval);
+        assert_eq!(reg.network.halving_interval, 144);
+        assert_eq!(test.network.halving_interval, 1555554);
+        // BTreeMap determinism: both configs use same Tag type (BTreeMap), no HashMap divergence
+    }
 }

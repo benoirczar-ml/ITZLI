@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 itzli-tag = { path = "../itzli-tag" }
+itzli-config = { path = "../itzli-config" }
 blake2.workspace = true
 scale = { package = "parity-scale-codec", version = "3", default-features = false, features = ["derive"] }
 scale-info = { version = "2", default-features = false, features = ["derive"] }

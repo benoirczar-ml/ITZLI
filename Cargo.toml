@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/itzli-tag", "crates/itzli-ink", "examples/e2e-demo"]
+members = ["crates/itzli-tag", "crates/itzli-ink", "crates/itzli-config", "examples/e2e-demo"]
 resolver = "2"
 
 [workspace.package]
@@ -17,3 +17,5 @@ x25519-dalek = { version = "2", features = ["static_secrets"] }
 rand = "0.8"
 sha2 = "0.10"
 zeroize = { version = "1", features = ["zeroize_derive"] }
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"

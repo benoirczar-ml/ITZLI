@@ -1,0 +1,10 @@
+[package]
+name = "itzli-config"
+version.workspace = true
+edition.workspace = true
+description = "ITZLI config — Network::Regtest vs ConfiguredTestnet vs Mainnet (1 repo, 2 configs, no if in Rust)"
+license.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
