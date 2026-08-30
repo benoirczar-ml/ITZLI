@@ -682,6 +682,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "itzli-node"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "clap",
+ "itzli-config",
+ "itzli-ink",
+ "itzli-tag",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tower-http",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "itzli-tag"
 version = "0.1.0"
 dependencies = [
