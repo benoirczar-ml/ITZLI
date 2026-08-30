@@ -1,0 +1,29 @@
+# Rust
+/target/
+/target-ink/
+debug/
+*.rs.bk
+Cargo.lock
+
+# ink! artifacts
+*.contract
+*.json
+*.wasm
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Benchmarks output
+/benchmarks/results/
+*.prof
+
+# Env
+.env

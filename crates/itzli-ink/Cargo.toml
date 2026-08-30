@@ -1,0 +1,21 @@
+[package]
+name = "itzli-ink"
+version.workspace = true
+edition.workspace = true
+description = "ITZLI ink! contract — tag index for Aleph Zero Common (Mapping<tag, logs>)"
+license.workspace = true
+
+[dependencies]
+itzli-tag = { path = "../itzli-tag" }
+blake2.workspace = true
+scale = { package = "parity-scale-codec", version = "3", default-features = false, features = ["derive"] }
+scale-info = { version = "2", default-features = false, features = ["derive"] }
+
+[features]
+default = ["std"]
+std = ["scale/std", "scale-info/std"]
+ink = ["scale/std", "scale-info/std"]
+
+# ink! 5.x — enabled when deploying to Aleph Zero
+# To build contract: cargo contract build --features ink
+# For now, unit tests run without ink! dep (HashMap mock)

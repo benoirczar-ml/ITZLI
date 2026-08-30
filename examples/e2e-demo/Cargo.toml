@@ -1,0 +1,8 @@
+[package]
+name = "e2e-demo"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+itzli-tag = { path = "../../crates/itzli-tag" }
+itzli-ink = { path = "../../crates/itzli-ink" }
