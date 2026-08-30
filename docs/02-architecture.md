@@ -1,81 +1,81 @@
-# 02 — Architektura ITZLI: Tagging
+# 02 — ITZLI Architecture: Tagging
 
-## Zasada: sender i receiver ustalają shared secret poza łańcuchem
+## Principle: sender and receiver derive a shared secret off-chain
 
-### Przepływ
+### Flow
 
 ```
-Krok 0 — klucze (off-chain, raz)
+Step 0 — keys (off-chain, once)
   receiver: (sk_r, pk_r = sk_r * G)
   sender:   (sk_s, pk_s = sk_s * G)
 
-Krok 1 — shared secret (ECDH, off-chain, per tx)
+Step 1 — shared secret (ECDH, off-chain, per tx)
   shared_secret = ECDH(sk_s, pk_r) = ECDH(sk_r, pk_s) = sk_s * sk_r * G
   KDF: k = BLAKE2b(shared_secret || "ITZLI_TAG_KDF")
 
-Krok 2 — tag (off-chain, per note)
+Step 2 — tag (off-chain, per note)
   tag = Poseidon2(k, nonce)   // nonce = random 128-bit, per note
-  // albo Aztec: tag = Poseidon(secret, nonce), ITZLI używa Poseidon2 (Halo2-friendly)
+  // Aztec: tag = Poseidon(secret, nonce), ITZLI uses Poseidon2 (Halo2-friendly)
 
-Krok 3 — wysyłka (on-chain, ink! log)
+Step 3 — send (on-chain, ink! log)
   enc_note = ChaCha20Poly1305(k, note_plaintext)
   store:  log = { tag, enc_note, commitment, pk_s_ephemeral? }
-  // commitment = Halo2 Poseidon(value, rho, r) — bez zmian
+  // commitment = Halo2 Poseidon(value, rho, r) — unchanged
 
-Krok 4 — odbiór (off-chain, O(1))
-  receiver liczy ten sam tag = Poseidon2(k, nonce) // zna k i nonce z ECDH? patrz uwaga
-  query(tag) -> [matching logs] // indeksowane w ink! Mapping<tag, Vec<Log>>
-  trial-decrypt 1 note zamiast N
+Step 4 — receive (off-chain, O(1))
+  receiver computes same tag = Poseidon2(k, nonce) // knows k + nonce via ECDH? see note
+  query(tag) -> [matching logs] // indexed in ink! Mapping<tag, Vec<Log>>
+  trial-decrypt 1 note instead of N
 
-Krok 5 — PIR (opcjonalnie, privacy query)
-  batch query + mixnet / PIR by ukryć który tag pytasz
+Step 5 — PIR (optional, query privacy)
+  batch query + mixnet / PIR to hide which tag you asked for
 ```
 
-### Uwaga: skąd receiver zna nonce?
+### Note: how does the receiver know the nonce?
 
-Dwie opcje (ITZLI wspiera obie):
+Two options (ITZLI supports both):
 
-1.  **Nonce w tag preimage, tag deterministyczny:** sender i receiver dzielą `nonce` przez `k`? Nie — nonce musi być znany receiverowi by policzył tag.
-    - Rozwiązanie Aztec: `tag = Poseidon(shared_secret, index)` gdzie `index` to counter per shared secret (0,1,2...). Receiver iteruje po małych indeksach (window 10-20) — wciąż O(1).
-    - ITZLI default: **counter window = 16**. Tag = Poseidon2(k, counter). Sender bierze next counter, receiver skanuje window 16 tagów. 16 queries << 100k decryptions.
+1.  **Deterministic tag with counter:** sender and receiver share `nonce` via `k`? No — the receiver must know the tag preimage to compute the tag.
+    - Aztec solution: `tag = Poseidon(shared_secret, index)` where `index` is a counter per shared secret (0, 1, 2, ...). Receiver iterates over a small window (10–20) — still O(1).
+    - ITZLI default: **counter window = 16**. `tag = Poseidon2(k, counter)`. Sender takes the next counter, receiver scans a 16-tag window. 16 queries << 100k decryptions.
 
-2.  **Nonce przesłany zaszyfrowany:** `enc_note` zawiera nonce, ale receiver potrzebuje tag by znaleźć enc_note — cykliczne. Więc (1) jest poprawne.
+2.  **Nonce inside ciphertext:** `enc_note` contains the nonce, but the receiver needs the tag to find `enc_note` — circular. So (1) is correct.
 
-Wybieramy (1) — kompatybilne z Aztec tagging V5.
+We choose (1) — compatible with Aztec tagging V5.
 
-### Komponenty
+### Components
 
-| Crate | Rola | Zależności |
+| Crate | Role | Dependencies |
 |---|---|---|
-| `itzli-tag` | czysta kryptografia: ECDH (curve25519/Ristretto lub BabyJubJub), Poseidon2, KDF, tag window | `ark-ff`, `poseidon2`, `blake2`, `no_std` |
-| `itzli-ink` | ink! contract: `Mapping<Hash, Vec<Log>>` indeks, `emit_tagging_log(tag, enc_note, commitment)`, `get_logs_by_tag(tag)` | `ink! 5.x`, `scale` |
-| `circuits` | Halo2 constraint dla `tag = Poseidon2(k, counter)` w OrchardDomain — dowód że sender zna `k` bez ujawniania | `halo2_proofs`, `poseidon` |
+| `itzli-tag` | Pure cryptography: ECDH (Curve25519/Ristretto or BabyJubJub), Poseidon2, KDF, tag window | `ark-ff`, `poseidon2`, `blake2`, `no_std` |
+| `itzli-ink` | ink! contract: `Mapping<Hash, Vec<Log>>` index, `emit_tagging_log(tag, enc_note, commitment)`, `get_logs_by_tag(tag)` | `ink! 5.x`, `scale` |
+| `circuits` | Halo2 constraint for `tag = Poseidon2(k, counter)` in OrchardDomain — proves sender knows `k` without revealing it | `halo2_proofs`, `poseidon` |
 
-### Niezmienniki
+### Invariants
 
-- **Brak zmiany Halo2 commitment/nullifier:** tag to dodatkowy publiczny log, nie część circuit nullifier. Audyt łatwiejszy.
-- **Tag jest unlinkable:** bez `k` tag wygląda random (Poseidon RO). Obserwator nie łączy tagów tego samego receiver (różne counter).
-- **Backward compatible:** stare notes bez taga dalej skanowane O(n); nowe z tagiem O(1).
+- **No Halo2 commitment/nullifier change:** tag is an additional public log, not part of the nullifier circuit. Easier audit.
+- **Tag unlinkability:** without `k`, the tag looks random (Poseidon RO). Observer cannot link tags of the same receiver (different counters).
+- **Backward compatible:** old notes without a tag are still scanned O(n); new notes with a tag are O(1).
 
-### Diagram ink! storage
+### ink! Storage Diagram
 
 ```rust
 #[ink(storage)]
 pub struct Itzli {
     /// tag -> list of (enc_note_hash, commitment)
     tag_index: Mapping<[u8; 32], Vec<NoteLog>>,
-    /// optional: commitment tree root (delegowane do Common pallet)
+    /// optional: commitment tree root (delegated to Common pallet)
     root: Hash,
 }
 ```
 
-Query to zwykły `Mapping::get(tag)` — Substrate trie, O(log n) storage, ~6ms na node.
+Query is a plain `Mapping::get(tag)` — Substrate trie, O(log n) storage, ~6ms per node read.
 
-### Skalowanie
+### Scaling
 
-- 16 tag queries per sync vs 100k trial-decrypts = **~6250x mniej operacji krypto**.
-- Benchmark cel: **2s vs 2 min** na 100k notes (patrz 04-benchmark.md).
+- 16 tag queries per sync vs 100k trial-decryptions = **~6,250x fewer crypto ops**.
+- Benchmark target: **2s vs 2 min** at 100k notes (see 04-benchmark.md).
 
 ---
 
-*Następny: 03-spec-tag-derivation.md — dokładna spec Poseidon2 + ECDH.*
+*Next: 03-spec-tag-derivation.md — exact Poseidon2 + ECDH spec.*

@@ -1,45 +1,45 @@
 # 03 — Spec: Tag Derivation
 
-## Cel: deterministyczna, Halo2-przyjazna, bezwyciekowa
+## Goal: deterministic, Halo2-friendly, leakage-free
 
-### 3.1 Krzywa i ECDH
+### 3.1 Curve and ECDH
 
-- **Aleph Zero**: ed25519 / Curve25519 dla kont. Common shielded używa BabyJubJub / JubJub wewnątrz Halo2 (jak Orchard).
-- **ITZLI**: wspiera oba, default **BabyJubJub** (Halo2-native) + fallback **Curve25519 Ristretto** dla ink! off-chain.
+- **Aleph Zero**: ed25519 / Curve25519 for accounts. Common shielded uses BabyJubJub / JubJub inside Halo2 (like Orchard).
+- **ITZLI**: supports both, default **BabyJubJub** (Halo2-native) + fallback **Curve25519 Ristretto** for off-chain ink!.
 
 ```
 sk_r ∈ Fr, pk_r = sk_r * G  (G = BabyJubJub base)
 sk_s ∈ Fr, pk_s = sk_s * G
 shared_point = sk_s * pk_r = sk_r * pk_s  ∈ BabyJubJub
-shared_secret = shared_point.x  // lub hash-to-field
+shared_secret = shared_point.x  // or hash-to-field
 ```
 
-KDF (domain separation krytyczny):
+KDF (domain separation is critical):
 
 ```
 k = BLAKE2b-256("ITZLI_TAG_KDF_v1" || shared_point.x || shared_point.y || pk_r || pk_s)
 k_field = k mod r  (r = BabyJubJub scalar field)
 ```
 
-Dlaczego KDF: surowy `shared_point.x` ma bias, KDF daje uniform + domain separation.
+Why KDF: raw `shared_point.x` is biased; KDF gives uniform output + domain separation.
 
 ### 3.2 Tag = Poseidon2(k, counter)
 
-Aztec: `tag = Poseidon(secret, nonce)` — ITZLI używa **Poseidon2** (Halo2-friendly, 2x szybszy, używany w AlephBFT Halo2).
+Aztec: `tag = Poseidon(secret, nonce)` — ITZLI uses **Poseidon2** (Halo2-friendly, 2x faster, used in AlephBFT Halo2).
 
 ```
 tag = Poseidon2([k_field, counter, 0])  // 0 = padding/domain, rate 3
-tag_bytes = tag.to_le_bytes()  // 32 bytes, używany jako klucz Mapping
+tag_bytes = tag.to_le_bytes()  // 32 bytes, used as Mapping key
 ```
 
-- `counter`: u64 per (sender,receiver) pair, start 0, increment per note.
-- Receiver window: sprawdza `counter ∈ [expected .. expected+15]`
+- `counter`: u64 per (sender, receiver) pair, starts at 0, increments per note.
+- Receiver window: checks `counter ∈ [expected .. expected+15]`
 
-**Dlaczego nie random nonce?** Receiver musi znać preimage by policzyć tag. Counter window rozwiązuje to bez dodatkowej komunikacji.
+**Why not a random nonce?** Receiver must know the preimage to compute the tag. A counter window solves it without extra communication.
 
 ### 3.3 Halo2 Constraint (OrchardDomain tag_log)
 
-Sender dowodzi w Halo2, że zna `k` i `counter` bez ujawniania:
+Sender proves in Halo2 that they know `k` and `counter` without revealing them:
 
 ```
 circuit TagLog {
@@ -48,41 +48,41 @@ circuit TagLog {
     constraints:
         tag == Poseidon2(k_field, counter)
         commitment == Poseidon(value, rho, r)  // existing
-        // k_field derived correctly from ECDH — poza circuit (off-chain), ale można dodać ECDH constraint jeśli potrzeba
+        // k_field derived correctly from ECDH — off-circuit (off-chain), but ECDH constraint can be added if needed
 }
 ```
 
-**Frontier 1621 MerklePath**: bez zmian. `tag` nie trafia do Merkle tree, tylko do `tag_index` Mapping. Dzięki temu nie musimy modyfikować global note tree root.
+**Frontier 1621 MerklePath**: unchanged. `tag` does not enter the Merkle tree, only the `tag_index` Mapping. No modification to the global note tree root required.
 
-### 3.4 Szyfrowanie noty
+### 3.4 Note Encryption
 
 ```
 note_plaintext = (value: u64, rho: Fr, r: Fr, memo: [u8; 512])
-key_enc = BLAKE2b("ITZLI_NOTE_ENC" || k)  // 32 bytes ChaCha key
+key_enc = BLAKE2b("ITZLI_NOTE_ENC" || k)  // 32-byte ChaCha key
 nonce_enc = random 12 bytes per note (in enc header)
 enc_note = ChaCha20Poly1305(key_enc, nonce_enc, note_plaintext)
 ```
 
-Receiver po `query(tag)` dostaje `enc_note`, deszyfruje `k`, weryfikuje `commitment`.
+After `query(tag)`, the receiver gets `enc_note`, decrypts with `k`, and verifies the `commitment`.
 
-### 3.5 Bezpieczeństwo
+### 3.5 Security
 
-| Właściwość | Gwarancja |
+| Property | Guarantee |
 |---|---|
-| Tag unlinkability | Poseidon2 RO, bez `k` tag random |
-| Forward secrecy | per-note counter, ECDH ephemeral per tx (opcjonalnie `pk_s_ephemeral`) |
-| Tag collision | 2^-128 przy 32 bajtach |
-| Query privacy | bez PIR: node widzi który tag pytasz (ale nie łączy z tożsamością). Z PIR batch: ukryte. ITZLI spec zawiera PIR batch query (16 tags naraz) |
+| Tag unlinkability | Poseidon2 RO — without `k`, tag is random |
+| Forward secrecy | Per-note counter, ephemeral ECDH per tx (optional `pk_s_ephemeral`) |
+| Tag collision | 2^-128 with 32 bytes |
+| Query privacy | Without PIR: node sees which tag you queried (but cannot link to identity). With PIR batch: hidden. ITZLI spec includes PIR batch query (16 tags at once) |
 
-### 3.6 Test vectors
+### 3.6 Test Vectors
 
 ```
 sk_r = 1, sk_s = 2, shared = 2*G, k = BLAKE2b(...)=0xabc..., counter=0
 tag = Poseidon2(k,0) = 0x...
 ```
 
-(Zobaczyć `crates/itzli-tag/tests/vectors.rs`)
+(See `crates/itzli-tag/tests/vectors.rs`)
 
 ---
 
-*Następny: 04-benchmark.md — jak mierzymy 2s vs 2 min.*
+*Next: 04-benchmark.md — how we measure 2s vs 2 min.*

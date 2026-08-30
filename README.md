@@ -10,9 +10,9 @@ Built **on** Aleph Zero — not a fork. Substrate/WASM + ink! + Halo2 commitment
 
 ---
 
-## Why ITZLI — Punkt 8
+## Why ITZLI — Point 8
 
-| Aztec Punkt 8 | Aleph Zero Common | ITZLI |
+| Aztec Point 8 | Aleph Zero Common | ITZLI |
 |---|---|---|
 | Shielded note is encrypted commitment | Shielded AZERO `commitment = Poseidon(value, rho, r)` | Same |
 | Wallet trial-decrypts 1..N with `ivk` — O(n) | Wallet scans view key over all commitments — O(n) | **O(1) tag lookup** |
@@ -47,10 +47,10 @@ Sender                          Chain (Common ink! contract)          Receiver
 ITZLI/
 ├── Cargo.toml                 # workspace
 ├── docs/
-│   ├── 01-problem-punkt8.md       # The brute-force scan problem
+│   ├── 01-problem-point8.md       # The brute-force scan problem
 │   ├── 02-architecture.md         # Tagging dataflow
 │   ├── 03-spec-tag-derivation.md  # Poseidon/ECDH spec + Halo2 constraints
-│   ├── 04-benchmark.md            # 2s vs 2min methodology
+│   ├── 04-benchmark.md            # 2s vs 2 min methodology
 │   └── 05-roadmap-pr.md           # PR to Common, testnet plan
 ├── crates/
 │   ├── itzli-tag/             # no_std core: tag derivation, no chain deps
@@ -99,4 +99,4 @@ cargo contract upload --suri //Alice --url wss://ws.test.azero.dev
 - Aleph Zero Common — shielded pool AZERO commitment/nullifier tree (Halo2)
 - Zcash Orchard `OrchardDomain` + `try_note_decryption`
 
-*ITZLI — lustro to view key.*
+*ITZLI — the mirror is the view key.*

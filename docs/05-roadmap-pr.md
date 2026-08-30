@@ -1,32 +1,32 @@
-# 05 — Roadmap: PR do Aleph Zero Common
+# 05 — Roadmap: PR to Aleph Zero Common
 
-## Cel: zostać core dev Common przez tagging PR
+## Goal: join Common core via the tagging PR
 
-### Faza 0 — Ten repo (tydzień 1) ✅
+### Phase 0 — This repo (Week 1) ✅
 
-- [x] Docs 01-05
+- [x] Docs 01–05
 - [x] `itzli-tag` crate (no_std, test vectors)
 - [x] `itzli-ink` ink! contract (tag index)
-- [ ] `cargo test` zielony
-- [ ] `cargo bench` wyniki 2s vs 2 min
+- [ ] `cargo test` green
+- [ ] `cargo bench` results 2s vs 2 min
 
-### Faza 1 — Testnet deploy (tydzień 2)
+### Phase 1 — Testnet deploy (Week 2)
 
 1.  Aleph Zero testnet `wss://ws.test.azero.dev` — `cargo contract` deploy `itzli-ink`.
-2.  Skrypt `examples/e2e.js` (polkadot-js) — sender shield 10 AZERO, receiver query tag.
-3.  Nagraj demo: 100k notes scan vs tag.
-4.  Otwórz Issue w `aleph-zero/common` (lub Discord #common-dev):
-    > Title: **Tagging for shielded pool note discovery (Punkt 8) — ITZLI PR, 2s vs 2 min at 100k notes**
-    > Body: link do repo + benchmark + spec 03.
+2.  Script `examples/e2e.js` (polkadot-js) — sender shields 10 AZERO, receiver queries tag.
+3.  Record demo: 100k notes scan vs tag.
+4.  Open Issue in `aleph-zero/common` (or Discord #common-dev):
+    > Title: **Tagging for shielded pool note discovery (Point 8) — ITZLI PR, 2s vs 2 min at 100k notes**
+    > Body: link to repo + benchmark + spec 03.
 
-**Haczyk:** Wspomnij Aztec V5 tagging — pokaż, że znasz Frontier 1621 + OrchardDomain tag log. To ich język.
+**Hook:** mention Aztec V5 tagging — show you know Frontier 1621 + OrchardDomain tag log. That is their language.
 
-### Faza 2 — PR (tydzień 3)
+### Phase 2 — PR (Week 3)
 
-- Fork `AlephZero/common` (lub `cardinal-cryptography/common-contracts`).
-- PR: dodaj `tag` field do `NoteLog`, indeks `Mapping`, `get_logs_by_tag`.
-- Nie ruszaj Halo2 circuit — tylko log layer. Łatwy review.
-- Dołącz `halo2` constraint dla `tag = Poseidon2(k, counter)` jako optional feature.
+- Fork `AlephZero/common` (or `cardinal-cryptography/common-contracts`).
+- PR: add `tag` field to `NoteLog`, index `Mapping`, `get_logs_by_tag`.
+- Do not touch the Halo2 circuit — only the log layer. Easy review.
+- Include `halo2` constraint for `tag = Poseidon2(k, counter)` as optional feature.
 
 **Commit message:**
 ```
@@ -37,21 +37,21 @@ feat(shielded): ITZLI tagging — O(1) note discovery via Poseidon2 tag
 - 16-window counter, backward compatible
 - Bench: 100k notes 2s vs 15 min
 
-Fixes Punkt 8 (private note discovery). Aztec V5 port, Frontier 1621 ready.
+Fixes Point 8 (private note discovery). Aztec V5 port, Frontier 1621 ready.
 ```
 
-### Faza 3 — PIR (opcjonalnie, miesiąc 2)
+### Phase 3 — PIR (optional, Month 2)
 
-- Batch tag query + mixnet, by ukryć nawet query przed node.
-- Współpraca z zespołem Aleph — okrągły stół.
+- Batched tag query + mixnet to hide even the query from the node.
+- Collaborate with the Aleph team — roundtable.
 
-### Kontakt
+### Contact
 
-- Discord: Aleph Zero #common-dev — ping Halo2 dev (tagging thread co drugi dzień).
+- Discord: Aleph Zero #common-dev — ping Halo2 dev (tagging thread every other day).
 - Email: PR + demo video.
 
-**Karta przetargowa:** *Jesteśmy teamem który ma to zrobić. Nie szukamy grantu — szukamy miejsca w core.*
+**Leverage:** *We are the team to build this. We are not looking for a grant — we are looking for a seat in core.*
 
 ---
 
-*ITZLI — lustro jest czyste, łańcuch nie.*
+*ITZLI — the mirror is clean, the chain is not.*
