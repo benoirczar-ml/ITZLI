@@ -12,11 +12,12 @@ x25519-dalek.workspace = true
 rand.workspace = true
 sha2.workspace = true
 zeroize.workspace = true
+itzli-circuits = { path = "../../circuits", optional = true }
 
 [features]
 default = ["blake2-poseidon"]
 blake2-poseidon = []
-poseidon2 = [] # future: real Poseidon2 Halo2 (swap BLAKE2b placeholder)
+poseidon2 = ["itzli-circuits"] # real Poseidon2 Halo2 (swap BLAKE2b placeholder) — circuits k+counter == tag
 
 [dev-dependencies]
 rand = "0.8"

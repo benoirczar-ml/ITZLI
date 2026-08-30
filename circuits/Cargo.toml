@@ -1,0 +1,17 @@
+[package]
+name = "itzli-circuits"
+version.workspace = true
+edition.workspace = true
+description = "ITZLI Halo2 circuits — tag == Poseidon2(k,counter) + commitment == Poseidon(value,rho,r) (Frontier 1621)"
+license.workspace = true
+
+[dependencies]
+halo2_proofs = { version = "0.3", default-features = false }
+halo2curves = { version = "0.6", default-features = false }
+ff = "0.13"
+pasta_curves = "0.5"
+[features]
+default = []
+
+[dev-dependencies]
+rand = "0.8"

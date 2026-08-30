@@ -25,9 +25,17 @@ pub type FieldBytes = [u8; 32];
 pub const TAG_WINDOW: usize = 16;
 pub const KDF_DOMAIN: &[u8] = b"ITZLI_TAG_KDF_v1";
 pub const ENC_DOMAIN: &[u8] = b"ITZLI_NOTE_ENC_v1";
+#[cfg(not(feature = "poseidon2"))]
 pub const POSEIDON_DOMAIN: &[u8] = b"ITZLI_POSEIDON2_TAG_v1";
+#[cfg(feature = "poseidon2")]
+pub const POSEIDON_DOMAIN: &[u8] = b"ITZLI_POSEIDON2_TAG_v2_Halo2";
 /// Deterministic nonce domain for per-note nonce derivation
 pub const NONCE_DOMAIN: &[u8] = b"ITZLI_NONCE_v1";
+
+#[cfg(not(feature = "poseidon2"))]
+pub const NOTELOG_VERSION: u8 = 1;
+#[cfg(feature = "poseidon2")]
+pub const NOTELOG_VERSION: u8 = 2;
 
 // ---------------------------------------------------------------------------
 // ECDH — hardened
