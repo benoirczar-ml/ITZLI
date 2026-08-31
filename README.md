@@ -102,3 +102,9 @@ cargo contract upload --suri //Alice --url wss://ws.test.azero.dev
 - Zcash Orchard `OrchardDomain` + `try_note_decryption`
 
 *ITZLI — the mirror is the view key.*
+
+---
+
+## Link this PR
+
+[![ITZLI](https://img.shields.io/badge/PR-aleph--zero%2Fcommon-007AFF)](https://github.com/benoirczar-ml/ITZLI) — copy `docs/PR.md` into an Issue at [Cardinal-Cryptography/aleph-node](https://github.com/Cardinal-Cryptography/aleph-node/issues/new)
