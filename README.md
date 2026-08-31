@@ -86,10 +86,13 @@ cargo contract upload --suri //Alice --url wss://ws.test.azero.dev
 ## Status
 
 - [x] Spec + architecture docs
-- [x] `itzli-tag` crate — Poseidon2 + ECDH-KDF tag derivation (portable)
-- [x] `itzli-ink` — ink! log store + tag index
-- [ ] Halo2 `tag_log` constraint audit (Frontier 1621 MerklePath integration)
-- [ ] Common PR + testnet benchmark (100k notes, PIR batch)
+- [x] `itzli-tag` crate — Poseidon2 + ECDH-KDF tag derivation (portable, `BLAKE2b` placeholder `POSEIDON_DOMAIN`, `poseidon2` feature v2 Halo2 swappable)
+- [x] `itzli-ink` — ink! log store + tag index (caps 2048/64/1M, `BTreeMap`)
+- [x] Bench live 100k 5 ms vs 1000 ms 200× (`substrate-contracts-node 9945` WASM `7.3K` verified)
+- [x] Forward secrecy per-note `ephemeral_pk` v2 (`kdf_ephemeral`, `NOTELOG_VERSION_EPHEMERAL`)
+- [ ] Halo2 `tag_log` real Poseidon2 + `Frontier 1621` audit (joint with Aleph team, placeholder now)
+- [ ] PIR/mixnet full (dummy `16` window ready, `batch_get_logs`, real mixnet joint)
+- [ ] Common PR → https://github.com/Cardinal-Cryptography/aleph-node/issues/new (copy `docs/PR.md`)
 
 **Contact:** Team ITZLI — applying as Aleph Zero Common core dev for shielded pool tagging. This repo is the PR. — Jaroslaw Kata <katajaroslaw57@gmail.com> (also `itzli@alephzero.common` alias)
 
