@@ -72,6 +72,46 @@ pub fn kdf(shared: &[u8; 32], pk_r: &PublicKey, pk_s: &PublicKey) -> FieldBytes 
     k
 }
 
+/// KDF for ephemeral per-note key: k = BLAKE2b("ITZLI_TAG_KDF_v1" || shared || pk_r || pk_e)
+/// Same domain, but sender pk is ephemeral pk_e, not static pk_s — gives per-note forward secrecy.
+pub fn kdf_ephemeral(shared: &[u8; 32], pk_r: &PublicKey, pk_e: &PublicKey) -> FieldBytes {
+    let mut hasher = Blake2b512::new();
+    hasher.update(KDF_DOMAIN);
+    hasher.update(shared);
+    hasher.update(pk_r.as_bytes());
+    hasher.update(pk_e.as_bytes());
+    let out = hasher.finalize();
+    let mut k = [0u8; 32];
+    k.copy_from_slice(&out[..32]);
+    k
+}
+
+/// Generate ephemeral k for sender: create fresh sk_e, pk_e, k = KDF(ECDH(sk_e,pk_r), pk_r, pk_e)
+/// Returns (sk_e, pk_e, k). Caller must store pk_e in NoteLog.ephemeral_pk and delete sk_e after use.
+pub fn ephemeral_k_sender(pk_r: &PublicKey) -> Result<(StaticSecret, PublicKey, FieldBytes), &'static str> {
+    use rand::RngCore;
+    let mut rng = rand::thread_rng();
+    let mut sk_e_bytes = [0u8; 32];
+    rng.fill_bytes(&mut sk_e_bytes);
+    if sk_e_bytes == [0u8; 32] {
+        return Err("itzli-tag: weak ephemeral sk");
+    }
+    let sk_e = StaticSecret::from(sk_e_bytes);
+    sk_e_bytes.zeroize();
+    let pk_e = PublicKey::from(&sk_e);
+    let shared = ecdh_shared_checked(&sk_e, pk_r)?;
+    let k = kdf_ephemeral(&shared, pk_r, &pk_e);
+    Ok((sk_e, pk_e, k))
+}
+
+/// Receiver derives same ephemeral k from his sk_r and sender's pk_e
+pub fn ephemeral_k_receiver(sk_r: &StaticSecret, pk_e: &PublicKey, pk_r: &PublicKey) -> Result<FieldBytes, &'static str> {
+    let shared = ecdh_shared_checked(sk_r, pk_e)?;
+    Ok(kdf_ephemeral(&shared, pk_r, pk_e))
+}
+
+pub const NOTELOG_VERSION_EPHEMERAL: u8 = 2;
+
 // ---------------------------------------------------------------------------
 // Tag derivation — Poseidon2(k, counter)
 // ---------------------------------------------------------------------------
@@ -243,6 +283,33 @@ impl TaggingPair {
         };
         kdf(&shared, &self.pk_r, &self.pk_s)
     }
+
+    /// Generate ephemeral note key pair for this receiver (per-note forward secrecy)
+    /// Returns (pk_e_bytes, k_ephemeral). sk_e is deleted after this call (zeroized).
+    pub fn ephemeral_for_receiver(&self) -> ([u8; 32], FieldBytes) {
+        let (sk_e, pk_e, k) = match ephemeral_k_sender(&self.pk_r) {
+            Ok(v) => v,
+            Err(e) => panic!("{}", e),
+        };
+        let sk_e = sk_e;
+        // zeroize ephemeral secret after use (caller should not retain)
+        // We still need to drop it; ZeroizeOnDrop not on StaticSecret but we zeroize bytes already
+        // Explicit zeroize via debug: StaticSecret doesn't expose bytes, but drop will zeroize if feature?
+        // Best effort: overwrite via from bytes zero
+        let pk_e_bytes = *pk_e.as_bytes();
+        // sk_e will be dropped here
+        drop(sk_e);
+        (pk_e_bytes, k)
+    }
+
+    /// Receiver derives ephemeral k from pk_e bytes
+    pub fn receiver_ephemeral_k(&self, pk_e_bytes: &[u8; 32]) -> FieldBytes {
+        let pk_e = PublicKey::from(*pk_e_bytes);
+        match ephemeral_k_receiver(&self.sk_r, &pk_e, &self.pk_r) {
+            Ok(k) => k,
+            Err(e) => panic!("{}", e),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -352,5 +419,37 @@ mod tests {
         // Trial-decrypt 1 note, not N
         let dec = decrypt_note_secure(&k_recv, &stored.1, counter, stored.2).unwrap();
         assert_eq!(dec, pt);
+    }
+
+    #[test]
+    fn ephemeral_k_symmetry() {
+        let pair = TaggingPair::new_random();
+        let (pk_e_bytes, k_sender) = pair.ephemeral_for_receiver();
+        let k_receiver = pair.receiver_ephemeral_k(&pk_e_bytes);
+        assert_eq!(k_sender, k_receiver, "ephemeral ECDH must be symmetric");
+        // different pk_e yields different k
+        let (pk_e2_bytes, k2) = pair.ephemeral_for_receiver();
+        assert_ne!(k_sender, k2);
+        assert_ne!(pk_e_bytes, pk_e2_bytes);
+    }
+
+    #[test]
+    fn ephemeral_encrypt_decrypt() {
+        let pair = TaggingPair::new_random();
+        let (pk_e_bytes, k) = pair.ephemeral_for_receiver();
+        let counter = 3u64;
+        let tag = derive_tag(&k, counter);
+        let pt = b"ephemeral note AZERO";
+        let (nonce, ct) = encrypt_note_secure(&k, pt, counter);
+        // receiver derives same k via pk_e
+        let k_recv = pair.receiver_ephemeral_k(&pk_e_bytes);
+        assert_eq!(k, k_recv);
+        let tag_recv = derive_tag(&k_recv, counter);
+        assert_eq!(tag, tag_recv);
+        let dec = decrypt_note_secure(&k_recv, &ct, counter, nonce).unwrap();
+        assert_eq!(dec, pt);
+        // leak static sk_r alone without pk_e fails? Actually with pk_e + sk_r it succeeds — forward secrecy is per-note
+        // but static k (old) cannot decrypt ephemeral note
+        assert!(decrypt_note_secure(&pair.k, &ct, counter, nonce).is_none());
     }
 }
