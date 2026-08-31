@@ -1,10 +1,3 @@
-# PR to Aleph Zero Common — ITZLI Tagging (Point 8)
-
-**Title:** `feat(shielded): ITZLI tagging — O(1) note discovery via Poseidon2 tag`
-
-**Link this repo nicely (copy-paste into GitHub Issue/PR):**
-
-```markdown
 Fixes Point 8 — private note discovery is O(n) trial-decrypt.
 
 **ITZLI** — *Obsidian Mirror* tagging for Aleph Zero Common (Port of Aztec V5 to Frontier 1621):
@@ -25,11 +18,3 @@ Fixes Point 8 — private note discovery is O(n) trial-decrypt.
 **Benchmark:** https://github.com/benoirczar-ml/ITZLI/blob/main/docs/04-benchmark.md
 
 **Contact:** Jaroslaw Kata <katajaroslaw57@gmail.com> (also `itzli@alephzero.common`) — applying as Common core dev for shielded pool. This repo is the PR. Not a fork.
-```
-
-**How to link back from README (already done):**
-```markdown
-[![ITZLI](https://img.shields.io/badge/PR-aleph--zero%2Fcommon-007AFF)](https://github.com/benoirczar-ml/ITZLI)
-```
-
-Copy the block above into `https://github.com/Cardinal-Cryptography/aleph-node/issues/new` or `https://github.com/Cardinal-Cryptography/common/issues/new`.
